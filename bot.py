@@ -116,7 +116,7 @@ async def send_welcome_content(context: ContextTypes.DEFAULT_TYPE, user_id: int,
 
         # 3. Video + VIP/Reg Buttons
         video_keyboard = [
-            [styled_button(" VIP CHANNEL", style="primary", icon_custom_emoji_id=EMOJI_VIP, url="https://t.me/+6SSWuMoHJQRiZTU9")],
+            [styled_button(" VIP CHANNEL", style="primary", icon_custom_emoji_id=EMOJI_VIP, url="https://t.me/+tdRTwXZRiq9lMWI1")],
             [styled_button(" REGISTRATION LINK", style="success", icon_custom_emoji_id=EMOJI_REG, url=REGISTRATION_LINK)]
         ]
         video_reply_markup = InlineKeyboardMarkup(video_keyboard)
