@@ -514,28 +514,4 @@ async def broadcast_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user.id in ADMIN_IDS:
         total_users = users_collection.count_documents({})
-        await update.message.reply_text(f"📊 **Total Users:** `{total_users}`", parse_mode="Markdown")
-
-def main():
-    # Start web server thread safely
-    Thread(target=run_web_server, daemon=True).start()
-
-    # Standard PTB Application Runner
-    app = ApplicationBuilder().token(BOT_TOKEN).build()
-
-    app.add_handler(CommandHandler("start", start))
-    app.add_handler(CommandHandler("stats", stats))
-    app.add_handler(CommandHandler("broadcast", broadcast_command))
-    app.add_handler(CommandHandler("update", cmd_update))
-    app.add_handler(CommandHandler("updatebutton", cmd_updatebutton))
-    app.add_handler(CommandHandler("cancel", cmd_cancel))
-    
-    app.add_handler(CallbackQueryHandler(handle_button_callback))
-    app.add_handler(ChatJoinRequestHandler(handle_join_request))
-    app.add_handler(MessageHandler(filters.User(ADMIN_IDS) & ~filters.COMMAND, handle_admin_messages))
-
-    logger.info("Bot is starting polling...")
-    app.run_polling(drop_pending_updates=True)
-
-if __name__ == "__main__":
-    main()
+ 
