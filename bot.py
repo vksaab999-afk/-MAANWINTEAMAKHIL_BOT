@@ -30,10 +30,8 @@ MONGO_URI = os.environ.get("MONGO_URI")
 if not BOT_TOKEN or not MONGO_URI:
     raise ValueError("Missing critical environment variables: BOT_TOKEN or MONGO_URI")
 
-# Multiple Admins Support
 ADMIN_IDS = [5785924075, 6443525890]
 
-# Default Source Chat & Message IDs
 DEFAULT_SOURCE_CHAT_ID = 5785924075
 DEFAULT_CONFIG = {
     "video_chat_id": DEFAULT_SOURCE_CHAT_ID,
@@ -52,7 +50,6 @@ DEFAULT_BUTTON_LINKS = {
     "recovery_url": "https://t.me/m/Fho7mdubMTA1"
 }
 
-# Custom Emoji IDs for Buttons
 EMOJI_VIP = "5001508545976337554"
 EMOJI_REG = "5271604874419647061"
 EMOJI_RECOVERY = "6111716252932119427"
@@ -128,9 +125,12 @@ class SimpleHTTPRequestHandler(BaseHTTPRequestHandler):
         return
 
 def run_web_server():
-    port = int(os.environ.get("PORT", 10000))
-    server = HTTPServer(("0.0.0.0", port), SimpleHTTPRequestHandler)
-    server.serve_forever()
+    try:
+        port = int(os.environ.get("PORT", 8080))
+        server = HTTPServer(("0.0.0.0", port), SimpleHTTPRequestHandler)
+        server.serve_forever()
+    except Exception as e:
+        logger.error(f"Web Server Error: {e}")
 
 # --- STYLED BUTTON HELPER ---
 def styled_button(text, *, style, icon_custom_emoji_id=None, url=None, callback_data=None):
@@ -159,11 +159,9 @@ async def send_welcome_content(context: ContextTypes.DEFAULT_TYPE, user_id: int,
         bot_info = await context.bot.get_me()
         gift_start_link = f"https://t.me/{bot_info.username}?start=claim_gift"
 
-        # 1. Welcome Text
         welcome_text = f"👋🏻 𝐖𝐄𝐋𝐂𝐎𝐌𝐄 {first_name} ❤️‍🔥TO OUR PRIVATE SERVER 🔥\n\n"
         await context.bot.send_message(chat_id=user_id, text=welcome_text)
 
-        # 2. Video Message
         video_keyboard = [
             [styled_button(" VIP CHANNEL", style="primary", icon_custom_emoji_id=EMOJI_VIP, url=btn_links["vip_url"])],
             [styled_button(" REGISTRATION LINK", style="success", icon_custom_emoji_id=EMOJI_REG, url=btn_links["reg_url"])]
@@ -175,21 +173,18 @@ async def send_welcome_content(context: ContextTypes.DEFAULT_TYPE, user_id: int,
             reply_markup=InlineKeyboardMarkup(video_keyboard)
         )
 
-        # 3. APK File
         await context.bot.copy_message(
             chat_id=user_id,
             from_chat_id=cfg.get("apk_chat_id", DEFAULT_SOURCE_CHAT_ID),
             message_id=int(cfg.get("apk_msg_id", 12))
         )
 
-        # 4. New Post
         await context.bot.copy_message(
             chat_id=user_id,
             from_chat_id=cfg.get("new_post_chat_id", DEFAULT_SOURCE_CHAT_ID),
             message_id=int(cfg.get("new_post_msg_id", 14))
         )
 
-        # 5. Audio Message
         audio_keyboard = [
             [styled_button(" DM FOR LOSS RECOVERY", style="danger", icon_custom_emoji_id=EMOJI_RECOVERY, url=btn_links["recovery_url"])],
             [styled_button(" CLAIM GIFT CODE", style="success", icon_custom_emoji_id=EMOJI_GIFT, url=gift_start_link)]
@@ -339,7 +334,6 @@ async def handle_admin_messages(update: Update, context: ContextTypes.DEFAULT_TY
 
     state = admin_states.find_one({"admin_id": user_id})
 
-    # 1. BUTTON UPDATE FLOW
     if state and state.get("mode") == "UPDATE_BTN_FLOW":
         text = msg.text.strip() if msg.text else ""
         target_key = state.get("target_key")
@@ -373,7 +367,6 @@ async def handle_admin_messages(update: Update, context: ContextTypes.DEFAULT_TY
             await msg.reply_text("⚠️ Kripya valid URL/Link (https://...) bhejein.")
         return
 
-    # 2. MESSAGE UPDATE FLOW
     if state and state.get("mode") == "UPDATE_FLOW":
         text = msg.text.strip() if msg.text else ""
         step = state.get("step")
@@ -435,7 +428,6 @@ async def handle_admin_messages(update: Update, context: ContextTypes.DEFAULT_TY
             await msg.reply_text("🎉 **Update Done!**\nSaare messages update ho chuke hain! Ab aap /start karke test kar sakte hain.")
             return
 
-    # Normal Direct Broadcast
     if not (msg.text and msg.text.startswith("/")):
         await execute_broadcast(msg, context, user_id)
 
@@ -514,4 +506,26 @@ async def broadcast_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user.id in ADMIN_IDS:
         total_users = users_collection.count_documents({})
- 
+        await update.message.reply_text(f"📊 **Total Users:** `{total_users}`", parse_mode="Markdown")
+
+def main():
+    Thread(target=run_web_server, daemon=True).start()
+
+    app = ApplicationBuilder().token(BOT_TOKEN).build()
+
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("stats", stats))
+    app.add_handler(CommandHandler("broadcast", broadcast_command))
+    app.add_handler(CommandHandler("update", cmd_update))
+    app.add_handler(CommandHandler("updatebutton", cmd_updatebutton))
+    app.add_handler(CommandHandler("cancel", cmd_cancel))
+    
+    app.add_handler(CallbackQueryHandler(handle_button_callback))
+    app.add_handler(ChatJoinRequestHandler(handle_join_request))
+    app.add_handler(MessageHandler(filters.User(ADMIN_IDS) & ~filters.COMMAND, handle_admin_messages))
+
+    logger.info("Bot application built successfully. Starting polling...")
+    app.run_polling(drop_pending_updates=True, close_loop=False)
+
+if __name__ == "__main__":
+    main()
