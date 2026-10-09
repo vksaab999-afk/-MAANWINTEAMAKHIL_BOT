@@ -30,10 +30,10 @@ MONGO_URI = os.environ.get("MONGO_URI")
 if not BOT_TOKEN or not MONGO_URI:
     raise ValueError("Missing critical environment variables: BOT_TOKEN or MONGO_URI")
 
-# Multiple Admins Support (Original list preserved)
+# Multiple Admins Support
 ADMIN_IDS = [5785924075, 6443525890]
 
-# Default Source Chat & Message IDs (Original IDs preserved)
+# Default Source Chat & Message IDs
 DEFAULT_SOURCE_CHAT_ID = 5785924075
 DEFAULT_CONFIG = {
     "video_chat_id": DEFAULT_SOURCE_CHAT_ID,
@@ -128,7 +128,7 @@ class SimpleHTTPRequestHandler(BaseHTTPRequestHandler):
         return
 
 def run_web_server():
-    port = int(os.environ.get("PORT", 8080))
+    port = int(os.environ.get("PORT", 10000))
     server = HTTPServer(("0.0.0.0", port), SimpleHTTPRequestHandler)
     server.serve_forever()
 
@@ -435,7 +435,7 @@ async def handle_admin_messages(update: Update, context: ContextTypes.DEFAULT_TY
             await msg.reply_text("🎉 **Update Done!**\nSaare messages update ho chuke hain! Ab aap /start karke test kar sakte hain.")
             return
 
-    # Normal Broadcast
+    # Normal Direct Broadcast
     if not (msg.text and msg.text.startswith("/")):
         await execute_broadcast(msg, context, user_id)
 
@@ -513,4 +513,29 @@ async def broadcast_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # --- STATS COMMAND ---
 async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user.id in ADMIN_IDS:
-        total_use
+        total_users = users_collection.count_documents({})
+        await update.message.reply_text(f"📊 **Total Users:** `{total_users}`", parse_mode="Markdown")
+
+def main():
+    # Start web server thread safely
+    Thread(target=run_web_server, daemon=True).start()
+
+    # Standard PTB Application Runner
+    app = ApplicationBuilder().token(BOT_TOKEN).build()
+
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("stats", stats))
+    app.add_handler(CommandHandler("broadcast", broadcast_command))
+    app.add_handler(CommandHandler("update", cmd_update))
+    app.add_handler(CommandHandler("updatebutton", cmd_updatebutton))
+    app.add_handler(CommandHandler("cancel", cmd_cancel))
+    
+    app.add_handler(CallbackQueryHandler(handle_button_callback))
+    app.add_handler(ChatJoinRequestHandler(handle_join_request))
+    app.add_handler(MessageHandler(filters.User(ADMIN_IDS) & ~filters.COMMAND, handle_admin_messages))
+
+    logger.info("Bot is starting polling...")
+    app.run_polling(drop_pending_updates=True)
+
+if __name__ == "__main__":
+    main()
