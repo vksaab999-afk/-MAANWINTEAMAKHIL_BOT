@@ -30,10 +30,10 @@ MONGO_URI = os.environ.get("MONGO_URI")
 if not BOT_TOKEN or not MONGO_URI:
     raise ValueError("Missing critical environment variables: BOT_TOKEN or MONGO_URI")
 
-# Multiple Admins Support (Updated from new code)
+# Multiple Admins Support (Details preserved)
 ADMIN_IDS = [5785924075, 6443525890]
 
-# Default Source Chat & Message IDs (Updated from new code)
+# Default Source Chat & Message IDs (Details preserved)
 DEFAULT_SOURCE_CHAT_ID = 5785924075
 DEFAULT_CONFIG = {
     "video_chat_id": DEFAULT_SOURCE_CHAT_ID,
@@ -46,14 +46,14 @@ DEFAULT_CONFIG = {
     "audio_msg_id": 16
 }
 
-# Default Button Links (Updated from new code)
+# Default Button Links (Details preserved)
 DEFAULT_BUTTON_LINKS = {
     "vip_url": "https://t.me/+tdRTwXZRiq9lMWI1",
     "reg_url": "https://maanwin14.com/register?inviteCode=QF7FMAN&from=web",
     "recovery_url": "https://t.me/m/Fho7mdubMTA1"
 }
 
-# Custom Emoji IDs for Buttons
+# Custom Emoji IDs
 EMOJI_VIP = "5001508545976337554"
 EMOJI_REG = "5271604874419647061"
 EMOJI_RECOVERY = "6111716252932119427"
@@ -112,7 +112,7 @@ def get_button_links():
         logger.error(f"MongoDB Button Config Fetch Error: {e}")
         return DEFAULT_BUTTON_LINKS
 
-# --- KEEP-ALIVE WEB SERVER ---
+# --- KEEP-ALIVE WEB SERVER (PORT BINDING FIX) ---
 class SimpleHTTPRequestHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
@@ -129,9 +129,13 @@ class SimpleHTTPRequestHandler(BaseHTTPRequestHandler):
         return
 
 def run_web_server():
-    port = int(os.environ.get("PORT", 8080))
-    server = HTTPServer(("0.0.0.0", port), SimpleHTTPRequestHandler)
-    server.serve_forever()
+    port = int(os.environ.get("PORT", 10000))
+    try:
+        server = HTTPServer(("0.0.0.0", port), SimpleHTTPRequestHandler)
+        logger.info(f"Web server successfully bound to port {port}")
+        server.serve_forever()
+    except Exception as e:
+        logger.error(f"Web Server Binding Error on port {port}: {e}")
 
 # --- STYLED BUTTON HELPER ---
 def styled_button(text, *, style, icon_custom_emoji_id=None, url=None, callback_data=None):
@@ -291,7 +295,7 @@ async def handle_button_callback(update: Update, context: ContextTypes.DEFAULT_T
 
     await query.edit_message_text(
         f"✏️ **Updating {labels.get(target_key, 'Button Link')}**\n\n"
-        "Kripya naya Link (URL) bhejien:\n"
+        "Kripya naya Link (URL) bhejein:\n"
         "*(Link bhejne ke baad chat me **done** likhein)*",
         parse_mode="Markdown"
     )
@@ -353,7 +357,7 @@ async def handle_admin_messages(update: Update, context: ContextTypes.DEFAULT_TY
         if text.lower() in ["done", "/done"]:
             new_url = state.get("new_url")
             if not new_url:
-                await msg.reply_text("⚠️ Aapne koi naya Link bhejha hi nahi! Flow cancel kar diya gaya.")
+                await msg.reply_text("⚠️ Aapne koi naya Link bheja hi nahi! Flow cancel kar diya gaya.")
             else:
                 btn_config_collection.update_one(
                     {"type": "btn_config"},
@@ -513,4 +517,40 @@ async def broadcast_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 # --- STATS COMMAND ---
 async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_user.id in ADMIN
+    if update.effective_user.id in ADMIN_IDS:
+        total_users = users_collection.count_documents({})
+        await update.message.reply_text(f"📊 **Total Users:** `{total_users}`", parse_mode="Markdown")
+
+async def start_bot_app():
+    app = ApplicationBuilder().token(BOT_TOKEN).build()
+
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("stats", stats))
+    app.add_handler(CommandHandler("broadcast", broadcast_command))
+    app.add_handler(CommandHandler("update", cmd_update))
+    app.add_handler(CommandHandler("updatebutton", cmd_updatebutton))
+    app.add_handler(CommandHandler("cancel", cmd_cancel))
+    
+    app.add_handler(CallbackQueryHandler(handle_button_callback))
+    app.add_handler(ChatJoinRequestHandler(handle_join_request))
+    app.add_handler(MessageHandler(filters.User(ADMIN_IDS) & ~filters.COMMAND, handle_admin_messages))
+
+    logger.info("Bot is initializing and polling...")
+    await app.initialize()
+    await app.start()
+    await app.updater.start_polling(drop_pending_updates=True)
+    await asyncio.Event().wait()
+
+def main():
+    Thread(target=run_web_server, daemon=True).start()
+    
+    # Python 3.14 explicit event loop setup
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    try:
+        loop.run_until_complete(start_bot_app())
+    except (KeyboardInterrupt, SystemExit):
+        logger.info("Bot stopped.")
+
+if __name__ == "__main__":
+    main()
