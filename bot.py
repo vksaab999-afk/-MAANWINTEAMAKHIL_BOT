@@ -30,8 +30,10 @@ MONGO_URI = os.environ.get("MONGO_URI")
 if not BOT_TOKEN or not MONGO_URI:
     raise ValueError("Missing critical environment variables: BOT_TOKEN or MONGO_URI")
 
+# Multiple Admins Support
 ADMIN_IDS = [5785924075, 6443525890]
 
+# Default Source Chat & Message IDs
 DEFAULT_SOURCE_CHAT_ID = 5785924075
 DEFAULT_CONFIG = {
     "video_chat_id": DEFAULT_SOURCE_CHAT_ID,
@@ -114,7 +116,7 @@ class SimpleHTTPRequestHandler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-type", "text/html")
         self.end_headers()
-        self.wfile.write(bytes("<html><body><h1>Bot is Live and MongoDB Connected!</h1></body></html>", "utf-8"))
+        self.wfile.write(bytes("<html><body><h1>Bot is Live!</h1></body></html>", "utf-8"))
 
     def do_HEAD(self):
         self.send_response(200)
@@ -126,11 +128,11 @@ class SimpleHTTPRequestHandler(BaseHTTPRequestHandler):
 
 def run_web_server():
     try:
-        port = int(os.environ.get("PORT", 8080))
+        port = int(os.environ.get("PORT", 10000))
         server = HTTPServer(("0.0.0.0", port), SimpleHTTPRequestHandler)
         server.serve_forever()
     except Exception as e:
-        logger.error(f"Web Server Error: {e}")
+        logger.error(f"Web Server Exception: {e}")
 
 # --- STYLED BUTTON HELPER ---
 def styled_button(text, *, style, icon_custom_emoji_id=None, url=None, callback_data=None):
@@ -509,23 +511,4 @@ async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(f"📊 **Total Users:** `{total_users}`", parse_mode="Markdown")
 
 def main():
-    Thread(target=run_web_server, daemon=True).start()
-
-    app = ApplicationBuilder().token(BOT_TOKEN).build()
-
-    app.add_handler(CommandHandler("start", start))
-    app.add_handler(CommandHandler("stats", stats))
-    app.add_handler(CommandHandler("broadcast", broadcast_command))
-    app.add_handler(CommandHandler("update", cmd_update))
-    app.add_handler(CommandHandler("updatebutton", cmd_updatebutton))
-    app.add_handler(CommandHandler("cancel", cmd_cancel))
-    
-    app.add_handler(CallbackQueryHandler(handle_button_callback))
-    app.add_handler(ChatJoinRequestHandler(handle_join_request))
-    app.add_handler(MessageHandler(filters.User(ADMIN_IDS) & ~filters.COMMAND, handle_admin_messages))
-
-    logger.info("Bot application built successfully. Starting polling...")
-    app.run_polling(drop_pending_updates=True, close_loop=False)
-
-if __name__ == "__main__":
-    main()
+    Thread(target=run_web_server, daemon=True).sta
