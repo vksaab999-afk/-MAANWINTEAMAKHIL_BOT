@@ -68,6 +68,7 @@ try:
     config_collection = db["bot_config"]
     btn_config_collection = db["btn_config"]
     admin_states = db["admin_states"]
+    posts_collection = db["posts"]
     logger.info("MongoDB Initialized Successfully")
 except Exception as e:
     logger.error(f"MongoDB Initial Connection Error: {e}")
@@ -111,6 +112,12 @@ def get_button_links():
     except Exception as e:
         logger.error(f"MongoDB Button Config Fetch Error: {e}")
         return DEFAULT_BUTTON_LINKS
+
+def get_next_post_id() -> int:
+    last_post = posts_collection.find_one(sort=[("post_id", -1)])
+    if last_post and "post_id" in last_post:
+        return int(last_post["post_id"]) + 1
+    return 1
 
 # --- KEEP-ALIVE WEB SERVER (PORT BINDING FIX) ---
 class SimpleHTTPRequestHandler(BaseHTTPRequestHandler):
@@ -226,6 +233,56 @@ async def handle_join_request(update: Update, context: ContextTypes.DEFAULT_TYPE
     user = request.from_user
     save_user_to_mongo(user.id, user.first_name, user.username)
     await send_welcome_content(context, user.id, user.first_name)
+
+# --- ADMIN COMMAND: /add ---
+async def cmd_add(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    if user_id not in ADMIN_IDS:
+        return
+
+    admin_states.update_one(
+        {"admin_id": user_id},
+        {"$set": {"mode": "ADD_POST_FLOW"}},
+        upsert=True
+    )
+    await update.message.reply_text(
+        "➕ **Add Post Mode Started!**\n\n"
+        "Jo post add karna hai uska message/media bhejein ya forward karein:\n"
+        "*(Cancel karne ke liye `/cancel` likhein)*",
+        parse_mode="Markdown"
+    )
+
+# --- ADMIN COMMAND: /delete ---
+async def cmd_delete(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    if user_id not in ADMIN_IDS:
+        return
+
+    posts = list(posts_collection.find({}, {"_id": 0}).sort("post_id", 1))
+    if not posts:
+        await update.message.reply_text("📭 Abhi koi saved post nahi mila.")
+        return
+
+    if not context.args:
+        lines = ["🗑 **Saved Posts List:**\n"]
+        for p in posts:
+            preview = p.get("preview") or "Media / Post"
+            lines.append(f"• **ID `{p['post_id']}`:** {preview}")
+        lines.append("\nKisi post ko delete karne ke liye likhein: `/delete <ID>` (jaise `/delete 1`)")
+        await update.message.reply_text("\n".join(lines), parse_mode="Markdown")
+        return
+
+    try:
+        target_id = int(context.args[0])
+    except ValueError:
+        await update.message.reply_text("⚠️ Kripya valid numeric Post ID likhein, jaise `/delete 1`.")
+        return
+
+    deleted = posts_collection.find_one_and_delete({"post_id": target_id})
+    if deleted:
+        await update.message.reply_text(f"✅ Post **ID `{target_id}`** delete ho gayi hai.")
+    else:
+        await update.message.reply_text(f"⚠️ Post **ID `{target_id}`** nahi mili.")
 
 # --- ADMIN COMMAND: /update ---
 async def cmd_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -343,6 +400,33 @@ async def handle_admin_messages(update: Update, context: ContextTypes.DEFAULT_TY
         return
 
     state = admin_states.find_one({"admin_id": user_id})
+
+    # 0. ADD POST FLOW
+    if state and state.get("mode") == "ADD_POST_FLOW":
+        raw_text = msg.text or msg.caption or ""
+        preview = raw_text.strip()[:45] if raw_text.strip() else (
+            "Video" if msg.video else
+            "Photo" if msg.photo else
+            "Document" if msg.document else
+            "Audio/Voice" if (msg.audio or msg.voice) else
+            "Message"
+        )
+        post_id = get_next_post_id()
+        posts_collection.insert_one({
+            "post_id": post_id,
+            "chat_id": msg.chat_id,
+            "message_id": msg.message_id,
+            "preview": preview,
+            "added_by": user_id
+        })
+        admin_states.delete_one({"admin_id": user_id})
+        await msg.reply_text(
+            f"✅ **Post Added!**\n\n"
+            f"🆔 Post ID: `{post_id}`\n"
+            f"📝 Preview: {preview}",
+            parse_mode="Markdown"
+        )
+        return
 
     # 1. BUTTON UPDATE FLOW
     if state and state.get("mode") == "UPDATE_BTN_FLOW":
@@ -527,6 +611,8 @@ async def start_bot_app():
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("stats", stats))
     app.add_handler(CommandHandler("broadcast", broadcast_command))
+    app.add_handler(CommandHandler("add", cmd_add))
+    app.add_handler(CommandHandler("delete", cmd_delete))
     app.add_handler(CommandHandler("update", cmd_update))
     app.add_handler(CommandHandler("updatebutton", cmd_updatebutton))
     app.add_handler(CommandHandler("cancel", cmd_cancel))
